@@ -93,6 +93,7 @@
         grid-template-columns: 278px minmax(0, 1fr);
         grid-template-rows: minmax(0, 1fr);
         background: var(--canvas);
+        transition: grid-template-columns 160ms ease;
       }
 
       .sidebar {
@@ -114,6 +115,64 @@
         padding: 14px 17px;
         border-bottom: 1px solid var(--border);
         background: var(--surface);
+      }
+
+      .sidebar-toggle {
+        flex: 0 0 auto;
+        width: 29px;
+        height: 29px;
+        display: grid;
+        place-items: center;
+        margin-left: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--sidebar);
+        color: var(--text-secondary);
+        font-size: 17px;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+      }
+
+      .sidebar-toggle:hover {
+        border-color: var(--border-strong);
+        background: var(--surface-hover);
+        color: var(--text);
+      }
+
+      .sidebar-toggle:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .sidebar-toggle-icon {
+        transform: translateX(-1px);
+      }
+
+      #app.sidebar-collapsed {
+        grid-template-columns: 54px minmax(0, 1fr);
+      }
+
+      .sidebar-collapsed .sidebar-header {
+        min-height: 56px;
+        justify-content: center;
+        padding: 8px;
+      }
+
+      .sidebar-collapsed .sidebar-header > img,
+      .sidebar-collapsed .sidebar-header > div,
+      .sidebar-collapsed .sidebar-tabs,
+      .sidebar-collapsed .side-panel,
+      .sidebar-collapsed .sidebar-footer {
+        display: none;
+      }
+
+      .sidebar-collapsed .sidebar-toggle {
+        margin: 0;
+      }
+
+      .sidebar-collapsed .sidebar-toggle-icon {
+        transform: translateX(1px);
       }
 
       .brand-mark {
@@ -825,6 +884,17 @@
             <p class="eyebrow">Burr</p>
             <h1 id="root-name">Model browser</h1>
           </div>
+          <button
+            id="sidebar-toggle"
+            class="sidebar-toggle"
+            type="button"
+            aria-label="Collapse sidebar"
+            aria-controls="models-panel checks-panel"
+            aria-expanded="true"
+            title="Collapse sidebar"
+          >
+            <span class="sidebar-toggle-icon" aria-hidden="true">‹</span>
+          </button>
         </header>
 
         <div class="sidebar-tabs" role="tablist" aria-label="Burr workbench">
@@ -961,6 +1031,8 @@
     </div>
 
     <script>
+      const app = document.querySelector("#app");
+      const sidebarToggle = document.querySelector("#sidebar-toggle");
       const rootName = document.querySelector("#root-name");
       const modelCount = document.querySelector("#model-count");
       const tree = document.querySelector("#tree");
@@ -988,6 +1060,21 @@
       const themeColor = document.querySelector('meta[name="theme-color"]');
       const loadSession = globalThis.crypto?.randomUUID?.() ||
         `tab-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+
+      function setSidebarCollapsed(collapsed, persist = false) {
+        app.classList.toggle("sidebar-collapsed", collapsed);
+        const action = collapsed ? "Expand" : "Collapse";
+        sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+        sidebarToggle.setAttribute("aria-label", `${action} sidebar`);
+        sidebarToggle.title = `${action} sidebar`;
+        sidebarToggle.querySelector(".sidebar-toggle-icon").textContent = collapsed ? "›" : "‹";
+        if (persist) localStorage.setItem("burr-sidebar-collapsed", String(collapsed));
+      }
+
+      setSidebarCollapsed(localStorage.getItem("burr-sidebar-collapsed") === "true");
+      sidebarToggle.addEventListener("click", () => {
+        setSidebarCollapsed(!app.classList.contains("sidebar-collapsed"), true);
+      });
 
       const state = {
         files: [],
