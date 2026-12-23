@@ -22,5 +22,8 @@
   "license": "MIT",
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "@3dconnexion/3dconnexionjs": "0.9.0"
   }
 }

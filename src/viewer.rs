@@ -26,6 +26,7 @@ use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
 const SHELL_HTML: &str = include_str!("viewer_shell.html");
 const LOGO_PNG: &[u8] = include_bytes!("../assets/burr-logo.png");
+const SPACEMOUSE_SDK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/3dconnexion.module.js"));
 const VIEWER_FRAMING_MARGIN: f32 = 1.3;
 const SERVER_WORKERS: usize = 4;
 const MAX_MEMORY_VIEWERS: usize = 32;
@@ -340,6 +341,12 @@ fn handle_request(
             200,
             "text/html; charset=utf-8",
             SHELL_HTML.to_string(),
+        ),
+        "/assets/3dconnexion.module.js" => respond_bytes(
+            request,
+            200,
+            "text/javascript; charset=utf-8",
+            SPACEMOUSE_SDK.to_vec(),
         ),
         "/api/health" => respond(
             request,
@@ -798,6 +805,7 @@ fn viewer_cache_key(
         include_bytes!("binary_viewer.rs").as_slice(),
         include_bytes!("cache.rs").as_slice(),
         include_bytes!("motion.rs").as_slice(),
+        include_bytes!("spacemouse.js").as_slice(),
         include_bytes!("viewer.rs").as_slice(),
     ] {
         implementation.update(bytes);

@@ -7,6 +7,7 @@ import os from "node:os"
 import path from "node:path"
 import { execFileSync, spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
+import { runInNewContext } from "node:vm"
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const cargoTargetDirectory = JSON.parse(
@@ -227,6 +228,10 @@ try {
     "137,80,78,71,13,10,26,10",
     "logo PNG signature",
   )
+  const sdkResponse = await fetch(`${baseUrl}/assets/3dconnexion.module.js`)
+  expectEqual(sdkResponse.status, 200, "bundled 3DconnexionJS response")
+  expectEqual(sdkResponse.headers.get("content-type"), "text/javascript; charset=utf-8", "SDK module MIME type")
+  expectIncludes(await sdkResponse.text(), "_3Dconnexion", "3DconnexionJS export")
 
   const viewerResponse = await fetch(
     `${baseUrl}/viewer?path=${encodeURIComponent(counterbore.path)}&theme=dark&load=proof-generated`,
@@ -249,6 +254,7 @@ try {
   expectIncludes(viewerHtml, "burr:export-snapshot", "snapshot request listener")
   expectIncludes(viewerHtml, "canvas.toBlob", "canvas PNG export")
   expectIncludes(viewerHtml, 'type: "burr:viewer-ready"', "specific load completion message")
+  await checkSpaceMouse(viewerHtml)
   expectEqual(viewerHtml.length < 100_000, true, "small page without embedded geometry")
   expectEqual(viewerHtml.includes("const posB64"), false, "no embedded mesh base64")
   expectIncludes(viewerHtml, "drawElementsInstanced", "definition mesh instancing")
@@ -400,7 +406,7 @@ try {
   expectIncludes(stdout, `OPEN ${baseUrl}/`, "printed viewer URL")
 
   console.log(
-    `viewer proof passed (loopback Host enforced, model scope enforced, progressive load status exposed, cross-process viewer cache reused and invalidated, single-source STEP motion rendered, STEP interference pass/fail/incomplete proven, X-ray rendering and PNG export available, components highlighted, watcher refreshed, traversal rejected)`,
+    `viewer proof passed (loopback Host enforced, model scope enforced, progressive load status exposed, cross-process viewer cache reused and invalidated, single-source STEP motion rendered, STEP interference pass/fail/incomplete proven, X-ray rendering and PNG export available, SpaceMouse SDK bundled and camera callbacks verified, components highlighted, watcher refreshed, traversal rejected)`,
   )
 } catch (error) {
   if (stdout) process.stderr.write(`viewer stdout:\n${stdout}`)
@@ -414,6 +420,61 @@ try {
   child.kill("SIGTERM")
   await Promise.race([childClosed, delay(2_000)])
   fs.rmSync(tempRoot, { recursive: true, force: true })
+}
+
+async function checkSpaceMouse(html) {
+  expectIncludes(html, 'id="spacemouse-status" role="status" hidden', "SpaceMouse starts hidden")
+  const status = { hidden: true }
+  const canvas = Object.assign(new EventTarget(), { width: 800, height: 600 })
+  const window = Object.assign(new EventTarget(), { WebSocket: true })
+  const document = {
+    getElementById: () => status,
+    hasFocus: () => true,
+    hidden: false,
+    activeElement: canvas,
+  }
+  let client
+  let deleted = false
+  class Driver {
+    constructor(callbacks) { client = callbacks }
+    connect() { client.onConnect() }
+    create3dmouse(target) { expectEqual(target, canvas, "SpaceMouse controller target") }
+    delete3dmouse() { deleted = true }
+  }
+
+  const section = (start, end) => html.slice(html.indexOf(start), html.indexOf(end, html.indexOf(start)))
+  const source = [
+    section("const modelCenter =", "const canvas = document"),
+    section("function mat4Identity()", "function render()"),
+    section("async function connectSpaceMouse()", "burrLoadMeshes().then"),
+    "connectSpaceMouse()",
+  ].join("\n").replace("import('/assets/3dconnexion.module.js')", "loadSdk()")
+  const context = { canvas, document, status, window, AbortController }
+  await runInNewContext(source, { ...context, loadSdk: async () => { throw new Error("missing SDK") } })
+  expectEqual(status.hidden, true, "SDK load failures keep status hidden")
+  await runInNewContext(source, { ...context, loadSdk: async () => ({ _3Dconnexion: Driver }) })
+  expectEqual(status.hidden, true, "driver transport alone keeps status hidden")
+  client.on3dmouseCreated()
+  expectEqual(status.hidden, false, "active SpaceMouse controller shows status")
+
+  const pose = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 11, 12, 13, 1]
+  const neutral = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1]
+  client.setViewMatrix(pose)
+  document.hidden = true
+  client.setViewMatrix(neutral)
+  document.hidden = false
+  document.activeElement = null
+  client.setViewMatrix(neutral)
+  expectEqual(client.getViewMatrix().every((v, i) => Math.abs(v - pose[i]) < 1e-6), true,
+    "SpaceMouse changes the rolled camera only while the canvas is focused")
+
+  client.onDisconnect()
+  expectEqual(status.hidden, true, "driver disconnect hides status")
+  client.on3dmouseCreated()
+  window.dispatchEvent(new Event("pagehide"))
+  expectEqual(deleted, true, "leaving the model releases its controller")
+  client.on3dmouseCreated()
+  expectEqual(status.hidden, true, "stale controller stays hidden")
 }
 
 async function availablePort() {

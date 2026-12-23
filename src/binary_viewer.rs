@@ -295,6 +295,38 @@ pub fn generate_html_viewer(
             color: #64748b;
             line-height: 1.6;
             z-index: 10;
+            padding-top: 24px;
+        }}
+        .legend-dismiss, .legend-toggle {{
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(18, 20, 29, 0.82);
+            color: #cbd5e1;
+            cursor: pointer;
+            font: inherit;
+            line-height: 1;
+        }}
+        .legend-dismiss {{
+            position: absolute;
+            top: 5px;
+            right: 6px;
+            width: 20px;
+            height: 20px;
+            border-radius: 5px;
+            font-size: 16px;
+        }}
+        .legend-toggle {{
+            position: absolute;
+            bottom: 24px;
+            right: 24px;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            z-index: 10;
+            font-size: 15px;
+        }}
+        .legend-dismiss:hover, .legend-toggle:hover {{
+            color: #f8fafc;
+            background: rgba(40, 45, 58, 0.96);
         }}
         .legend kbd {{
             background: rgba(255, 255, 255, 0.1);
@@ -330,11 +362,14 @@ pub fn generate_html_viewer(
         <button class="btn" onclick="resetView()">Reset</button>
     </div>
 
-    <div class="legend">
+    <div class="legend" id="viewer-legend" aria-label="Viewer controls">
+        <button class="legend-dismiss" id="dismiss-viewer-legend" type="button" aria-label="Dismiss viewer controls" title="Dismiss viewer controls">×</button>
+        <div id="spacemouse-status" role="status" hidden>SpaceMouse connected</div>
         <div><kbd>Left Drag</kbd> Rotate model</div>
         <div><kbd>Scroll Wheel</kbd> Zoom in / out</div>
         <div><kbd>Right / Shift Drag</kbd> Pan view</div>
     </div>
+    <button class="legend-toggle" id="show-viewer-legend" type="button" aria-controls="viewer-legend" aria-label="Show viewer controls" title="Show viewer controls" hidden>?</button>
 
     <script>
         const burrManifest = {manifest};
@@ -342,14 +377,32 @@ pub fn generate_html_viewer(
         let burrMeshes = [];
         const modelCenter = [{center_x}, {center_y}, {center_z}];
         const fitRadius = {fit_radius};
+        const modelExtents = {model_extents};
+        const unitsToMeters = {units_to_meters};
+        const nearClip = fitRadius * 0.01;
+        const farClip = fitRadius * 20.0;
+        const defaultFov = Math.PI / 4;
 
         let yaw = Math.PI / 4;
         let pitch = Math.PI / 6;
+        let roll = 0;
+        let fieldOfView = defaultFov;
         let distance = fitRadius * 2.5;
         let target = [...modelCenter];
 
         const canvas = document.getElementById('gl-canvas');
         const gl = canvas.getContext('webgl2', {{ antialias: true }});
+        const viewerLegend = document.getElementById('viewer-legend');
+        const dismissViewerLegend = document.getElementById('dismiss-viewer-legend');
+        const showViewerLegend = document.getElementById('show-viewer-legend');
+        dismissViewerLegend.addEventListener('click', () => {{
+            viewerLegend.hidden = true;
+            showViewerLegend.hidden = false;
+        }});
+        showViewerLegend.addEventListener('click', () => {{
+            viewerLegend.hidden = false;
+            showViewerLegend.hidden = true;
+        }});
         if (!gl) throw new Error('WebGL 2.0 is required');
         canvas.addEventListener('webglcontextlost', () => burrReportViewerError('The browser lost the model display.'));
 
@@ -502,6 +555,38 @@ pub fn generate_html_viewer(
             return out;
         }}
 
+        // 3DconnexionJS exchanges a column-major camera-to-world transform.
+        function cameraMatrix() {{
+            const [sy, cy] = [Math.sin(yaw), Math.cos(yaw)];
+            const [sp, cp] = [Math.sin(pitch), Math.cos(pitch)];
+            const [sr, cr] = [Math.sin(roll), Math.cos(roll)];
+            const [x, y, z] = [sy * cp, sp, cy * cp];
+            return [
+                cy * cr - sy * sp * sr, cp * sr, -sy * cr - cy * sp * sr, 0,
+                -cy * sr - sy * sp * cr, cp * cr, sy * sr - cy * sp * cr, 0,
+                x, y, z, 0,
+                target[0] + distance * x, target[1] + distance * y, target[2] + distance * z, 1,
+            ];
+        }}
+
+        function setCameraMatrix(matrix) {{
+            if (!Array.isArray(matrix) || matrix.length !== 16 || !matrix.every(Number.isFinite)) return;
+            const [x, y, z] = matrix.slice(8, 11);
+            if (Math.abs(Math.hypot(x, y, z) - 1) > 0.001) return;
+
+            const horizontal = Math.hypot(x, z);
+            // Preserve yaw when looking straight down or up, then recover roll from the right axis.
+            if (horizontal > 1e-10) yaw = Math.atan2(x, z);
+            pitch = Math.atan2(y, horizontal);
+            const [sy, cy] = [Math.sin(yaw), Math.cos(yaw)];
+            roll = Math.atan2(sy * matrix[6] - cy * matrix[4], cy * matrix[0] - sy * matrix[2]);
+
+            const eye = matrix.slice(12, 15);
+            const depth = (eye[0] - target[0]) * x + (eye[1] - target[1]) * y + (eye[2] - target[2]) * z;
+            if (depth > 0) distance = Math.max(fitRadius * 0.1, Math.min(fitRadius * 15, depth));
+            target = eye.map((position, axis) => position - distance * matrix[8 + axis]);
+        }}
+
         function render() {{
             const width = canvas.clientWidth;
             const height = canvas.clientHeight;
@@ -515,13 +600,11 @@ pub fn generate_html_viewer(
             gl.clearColor({bg_r}, {bg_g}, {bg_b}, 1.0);
             gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-            const camX = target[0] + distance * Math.cos(pitch) * Math.sin(yaw);
-            const camY = target[1] + distance * Math.sin(pitch);
-            const camZ = target[2] + distance * Math.cos(pitch) * Math.cos(yaw);
-            const camPos = [camX, camY, camZ];
+            const camera = cameraMatrix();
+            const camPos = camera.slice(12, 15);
 
-            const proj = mat4Perspective(Math.PI / 4, width / height, fitRadius * 0.01, fitRadius * 20.0);
-            const view = mat4LookAt(camPos, target, [0, 1, 0]);
+            const proj = mat4Perspective(fieldOfView, width / height, nearClip, farClip);
+            const view = mat4LookAt(camPos, target, camera.slice(4, 7));
             const model = mat4Identity();
 
             const mvp = mat4Multiply(proj, mat4Multiply(view, model));
@@ -561,9 +644,15 @@ pub fn generate_html_viewer(
 
             if (isPanning) {{
                 const panSpeed = distance * 0.0015;
-                target[0] -= dx * panSpeed * Math.cos(yaw);
-                target[1] += dy * panSpeed;
-                target[2] += dx * panSpeed * Math.sin(yaw);
+                if (roll === 0) {{
+                    target[0] -= dx * panSpeed * Math.cos(yaw);
+                    target[1] += dy * panSpeed;
+                    target[2] += dx * panSpeed * Math.sin(yaw);
+                }} else {{
+                    const camera = cameraMatrix();
+                    target = target.map((position, axis) => position +
+                        panSpeed * (-dx * camera[axis] + dy * camera[4 + axis]));
+                }}
             }} else {{
                 yaw -= dx * 0.006;
                 pitch += dy * 0.006;
@@ -616,6 +705,8 @@ pub fn generate_html_viewer(
         function setPresetView(name) {{
             target = [...modelCenter];
             distance = fitRadius * 2.5;
+            roll = 0;
+            fieldOfView = defaultFov;
             if (name === 'iso') {{ yaw = Math.PI / 4; pitch = Math.PI / 6; }}
             else if (name === 'front') {{ yaw = 0; pitch = 0; }}
             else if (name === 'top') {{ yaw = 0; pitch = Math.PI / 2 - 0.01; }}
@@ -626,8 +717,11 @@ pub fn generate_html_viewer(
             setPresetView('iso');
         }}
 
+        {space_mouse_script}
+
         burrLoadMeshes().then(() => {{
             requestAnimationFrame(render);
+            connectSpaceMouse();
         }}).catch(error => {{
             document.body.textContent = 'Could not open model: ' + error.message;
             burrReportViewerError(error.message);
@@ -645,6 +739,20 @@ pub fn generate_html_viewer(
         center_y = center[1],
         center_z = center[2],
         fit_radius = fit_radius,
+        model_extents = serde_json::json!([
+            bounds.min[0],
+            bounds.min[1],
+            bounds.min[2],
+            bounds.max[0],
+            bounds.max[1],
+            bounds.max[2]
+        ]),
+        units_to_meters = if format_badge == "glTF / GLB" {
+            1.0
+        } else {
+            0.001
+        },
+        space_mouse_script = include_str!("spacemouse.js"),
         fs_source = fs_source,
         bg_r = bg[0],
         bg_g = bg[1],

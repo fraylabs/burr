@@ -32,6 +32,33 @@ design provider: `burr .` continues to work on its own.
 Long file names stay on one line and truncate with an ellipsis. The complete
 path remains available on hover.
 
+### SpaceMouse navigation
+
+Burr includes [3DconnexionJS](https://www.npmjs.com/package/@3dconnexion/3dconnexionjs)
+and connects to the local 3DxWare service when you open a model. Keep 3DxWare
+running. Use 3DxWare 10.6.1 or newer on macOS, or 10.8.12 or newer on Windows.
+If the browser asks for permission to access local services, allow it. The
+browser also needs to trust the certificate installed by 3DxWare.
+
+**SpaceMouse connected** appears when 3DxWare creates a navigation session
+for the viewer, whether or not a device is attached. Click the model canvas
+and use the cap to pan, zoom, and rotate. Adjust speed and axes in 3DxWare. If
+you started 3DxWare after opening Burr, reload the page. Mouse and touch controls
+work with or without the driver.
+
+SpaceMouse platform compatibility:
+
+- macOS: tested with 3DxWare and Chrome.
+- Windows: expected to work with 3DxWare, but not yet tested in this project.
+- Linux: Burr runs on Linux, but SpaceMouse support through this 3DconnexionJS
+  integration has not been verified and is not currently claimed.
+
+3DxWare determines which SpaceMouse models are supported on each platform; not
+every model has been tested with Burr. Burr publishes prebuilt binaries for
+macOS and Linux.
+
+3D input device development tools and related technology are provided under license from 3Dconnexion. © 3Dconnexion 1992 - 2025. All rights reserved.
+
 ## Loading and reuse
 
 On a cold model, Burr reports the actual local stage: reading source,
@@ -71,8 +98,8 @@ correctness. Those boundaries are tracked in
 
 ## Install
 
-Install a prebuilt binary with no Rust toolchain (macOS Apple Silicon or Intel,
-and Linux x86-64):
+Install a prebuilt binary without Rust or Node.js (macOS Apple Silicon or
+Intel, and Linux x86-64):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/fraylabs/burr/main/install.sh | sh
@@ -91,10 +118,11 @@ macOS binaries support macOS 11 or newer. Linux binaries require glibc 2.35 or
 newer (for example, Ubuntu 22.04). Both x86-64 builds require a CPU with **AVX and
 FMA**; older CPUs are unsupported. Apple Silicon needs no extra CPU features.
 
-To build from source instead:
+To build from source, install Rust and Node.js 20 or newer with npm. Cargo
+installs the locked browser dependency during the build:
 
 ```bash
-cargo install --git https://github.com/fraylabs/burr.git --tag burr-v0.40.0 --locked
+cargo install --git https://github.com/fraylabs/burr.git --locked
 ```
 
 On x86-64, prefix that Cargo command with `RUSTFLAGS="-Ctarget-feature=+avx,+fma"`.
@@ -172,6 +200,7 @@ GET /api/load-status?id=<viewer-load-id>
 GET /api/checks?path=<project-relative-model-path>
 GET /viewer?path=<project-relative-model-path>&motion=<motion-id>
 GET /mesh/<content-hash>
+GET /assets/3dconnexion.module.js
 ```
 
 Check reports use schema `burr.checks.v1` and check id
