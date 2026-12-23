@@ -295,6 +295,38 @@ pub fn generate_html_viewer(
             color: #64748b;
             line-height: 1.6;
             z-index: 10;
+            padding-top: 24px;
+        }}
+        .legend-dismiss, .legend-toggle {{
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(18, 20, 29, 0.82);
+            color: #cbd5e1;
+            cursor: pointer;
+            font: inherit;
+            line-height: 1;
+        }}
+        .legend-dismiss {{
+            position: absolute;
+            top: 5px;
+            right: 6px;
+            width: 20px;
+            height: 20px;
+            border-radius: 5px;
+            font-size: 16px;
+        }}
+        .legend-toggle {{
+            position: absolute;
+            bottom: 24px;
+            right: 24px;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            z-index: 10;
+            font-size: 15px;
+        }}
+        .legend-dismiss:hover, .legend-toggle:hover {{
+            color: #f8fafc;
+            background: rgba(40, 45, 58, 0.96);
         }}
         .legend kbd {{
             background: rgba(255, 255, 255, 0.1);
@@ -330,12 +362,14 @@ pub fn generate_html_viewer(
         <button class="btn" onclick="resetView()">Reset</button>
     </div>
 
-    <div class="legend">
+    <div class="legend" id="viewer-legend" aria-label="Viewer controls">
+        <button class="legend-dismiss" id="dismiss-viewer-legend" type="button" aria-label="Dismiss viewer controls" title="Dismiss viewer controls">×</button>
         <div id="spacemouse-status" role="status" hidden>SpaceMouse connected</div>
         <div><kbd>Left Drag</kbd> Rotate model</div>
         <div><kbd>Scroll Wheel</kbd> Zoom in / out</div>
         <div><kbd>Right / Shift Drag</kbd> Pan view</div>
     </div>
+    <button class="legend-toggle" id="show-viewer-legend" type="button" aria-controls="viewer-legend" aria-label="Show viewer controls" title="Show viewer controls" hidden>?</button>
 
     <script>
         const burrManifest = {manifest};
@@ -358,6 +392,17 @@ pub fn generate_html_viewer(
 
         const canvas = document.getElementById('gl-canvas');
         const gl = canvas.getContext('webgl2', {{ antialias: true }});
+        const viewerLegend = document.getElementById('viewer-legend');
+        const dismissViewerLegend = document.getElementById('dismiss-viewer-legend');
+        const showViewerLegend = document.getElementById('show-viewer-legend');
+        dismissViewerLegend.addEventListener('click', () => {{
+            viewerLegend.hidden = true;
+            showViewerLegend.hidden = false;
+        }});
+        showViewerLegend.addEventListener('click', () => {{
+            viewerLegend.hidden = false;
+            showViewerLegend.hidden = true;
+        }});
         if (!gl) throw new Error('WebGL 2.0 is required');
         canvas.addEventListener('webglcontextlost', () => burrReportViewerError('The browser lost the model display.'));
 
