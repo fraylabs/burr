@@ -16,10 +16,11 @@ Install Burr (macOS Apple Silicon or Intel, Linux x86-64; no Rust needed):
 curl -fsSL https://raw.githubusercontent.com/fraylabs/burr/main/install.sh | sh
 ```
 
-x86-64 builds need a CPU with AVX and FMA. To build from source instead:
+x86-64 builds need a CPU with AVX and FMA. To build from source, install
+Rust and Node.js 20 or newer with npm:
 
 ```bash
-cargo install --git https://github.com/fraylabs/burr.git --tag burr-v0.40.0 --locked
+cargo install --git https://github.com/fraylabs/burr.git --locked
 ```
 
 On x86-64, source installs need `RUSTFLAGS="-Ctarget-feature=+avx,+fma"`.
@@ -33,6 +34,10 @@ burr .
 
 The sidebar discovers supported models recursively and refreshes the active
 model when its source file changes. Models stay on your machine.
+
+On macOS, you can use a SpaceMouse with 3DxWare running. Open a model, wait
+for **SpaceMouse connected**, and click the canvas to give it focus. Allow
+access to local services if your browser requests permission.
 
 ## Read next
 
