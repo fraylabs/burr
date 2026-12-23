@@ -44,8 +44,18 @@ browser also needs to trust the certificate installed by 3DxWare.
 for the viewer, whether or not a device is attached. Click the model canvas
 and use the cap to pan, zoom, and rotate. Adjust speed and axes in 3DxWare. If
 you started 3DxWare after opening Burr, reload the page. Mouse and touch controls
-work with or without the driver. The 3DxWare web integration is available on
-macOS and Windows. Burr publishes prebuilt binaries for macOS and Linux.
+work with or without the driver.
+
+SpaceMouse platform compatibility:
+
+- macOS: tested with 3DxWare and Chrome.
+- Windows: expected to work with 3DxWare, but not yet tested in this project.
+- Linux: Burr runs on Linux, but SpaceMouse support through this 3DconnexionJS
+  integration has not been verified and is not currently claimed.
+
+3DxWare determines which SpaceMouse models are supported on each platform; not
+every model has been tested with Burr. Burr publishes prebuilt binaries for
+macOS and Linux.
 
 3D input device development tools and related technology are provided under license from 3Dconnexion. © 3Dconnexion 1992 - 2025. All rights reserved.
 

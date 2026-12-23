@@ -35,9 +35,12 @@ burr .
 The sidebar discovers supported models recursively and refreshes the active
 model when its source file changes. Models stay on your machine.
 
-On macOS, you can use a SpaceMouse with 3DxWare running. Open a model, wait
-for **SpaceMouse connected**, and click the canvas to give it focus. Allow
-access to local services if your browser requests permission.
+SpaceMouse support through 3DxWare is tested on macOS with Chrome and is
+expected, but not yet tested, on Windows. Linux builds of Burr are available,
+but this integration has not been verified there. On a supported system, run
+3DxWare, open a model, wait for **SpaceMouse connected**, and click the canvas
+to give it focus. Allow access to local services if your browser requests
+permission.
 
 ## Read next
 
